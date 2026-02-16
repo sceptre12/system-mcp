@@ -16,7 +16,7 @@
   "license": "MIT",
   "description": "A Model Context Protocol (MCP) server for real-time system monitoring, providing CPU, memory, disk, network, battery, and internet speed metrics via systeminformation and multi-source speed tests.",
   "bin": {
-    "mcp-server-perplexity-ask": "dist/index.js"
+    "system-resource-monitor": "dist/index.js"
   },
   "files": [
     "dist"

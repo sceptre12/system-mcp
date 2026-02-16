@@ -1,6 +1,6 @@
 # System Resource Monitor MCP Server
 
-An MCP server that provides Claude with real-time system monitoring capabilities, including CPU, memory, disk, network, battery, and internet speed metrics using `systeminformation` and multi-source speed tests.
+An MCP server that provides Claude with real-time system monitoring capabilities, including CPU, memory, disk, network, battery, internet speed, and connection quality metrics using `systeminformation` and Cloudflare's speed test infrastructure.
 
 ![Demo](assets/example-mcp.png)  
 
@@ -32,9 +32,14 @@ An MCP server that provides Claude with real-time system monitoring capabilities
   - **Output**: Text (e.g., `Battery: 85% (charging), 120 min remaining` or `No battery detected`)
 
 - **get_internet_speed**
-  - Measures internet speed using multiple download sources (including a user-uploaded file) and upload tests, returning median speeds in Mbps.
+  - Measures internet download speed by testing against Cloudflare's speed test infrastructure at multiple file sizes (5MB, 10MB, 25MB), returning the median result in Mbps.
   - **Inputs**: None
-  - **Output**: Text (e.g., `Internet Speed: Download 45.67Mbps, Upload 8.45Mbps`)
+  - **Output**: Text (e.g., `Internet Speed: Download 45.67Mbps`)
+
+- **assess_connection_quality**
+  - Performs a quick, lightweight network assessment returning download speed, latency, a quality rating (excellent/good/moderate/slow/critical), and a recommendation for adapting task execution. Much faster than a full speed test.
+  - **Inputs**: None
+  - **Output**: Text (e.g., `Connection Quality: GOOD\nDownload: 25.30Mbps | Latency: 85ms\nRecommendation: Normal operations. Most tasks can proceed without modification.`)
 
 ## Configuration
 
@@ -43,7 +48,7 @@ An MCP server that provides Claude with real-time system monitoring capabilities
 Clone this repository:
 
 ```bash
-git clone git@github.com:abhinav7895/system-mcp.git
+git clone git@github.com:sceptre12/system-mcp.git
 ```
 
 Navigate to the directory and install dependencies:
@@ -98,20 +103,32 @@ Click the hammer icon to see available tools:
 
 ![Available Integration](assets/tools-mcp.png)
 
-If all six tools (`get_cpu_usage`, `get_memory_usage`, etc.) appear, the integration is active. You can now ask questions like:
+If all seven tools (`get_cpu_usage`, `get_memory_usage`, `get_disk_space`, `get_network_usage`, `get_battery_status`, `get_internet_speed`, `assess_connection_quality`) appear, the integration is active. You can now ask questions like:
 - "What’s my CPU usage?"
 - "How fast is my internet?"
+- "Is my connection good enough for large downloads?"
 
 ### Step 5: Advanced Customization
 
-- **Internet Speed Test**: Modify `testUrls` in `index.ts` to use different download sources or adjust `uploadSizeBytes` (default 80KB) for upload tests.
+- **Internet Speed Test**: All download tests use Cloudflare's speed test infrastructure (`speed.cloudflare.com`). You can modify the `testUrls` array in `index.ts` to adjust file sizes or add additional test endpoints.
+- **Connection Quality Thresholds**: The `assessConnectionQuality()` function defines quality tiers based on download speed and latency. Adjust the thresholds in `index.ts` to match your needs.
 - **Logging**: Console logs provide detailed test output; disable them in production by removing `console.log` statements.
 
 ### Troubleshooting
 
 - **Tool Not Showing**: Verify the server is running (`node dist/index.js`) and the config path is correct.
-- **Internet Speed Errors**: Ensure network connectivity and test URLs are accessible. Check console logs for specific failures.
+- **Internet Speed Errors**: Ensure network connectivity and that `speed.cloudflare.com` is accessible. Check console logs for specific failures.
 - Refer to the [MCP troubleshooting guide](https://modelcontextprotocol.io/docs/tools/debugging)
+
+## Changes from Upstream
+
+This fork includes the following safety and correctness improvements over the [original repository](https://github.com/abhinav7895/system-mcp):
+
+- **Consolidated speed test infrastructure**: Replaced mixed third-party download sources (Vercel blob storage, OVH) with Cloudflare's speed test endpoints exclusively. This removes dependency on user-controlled or less-reliable hosts that could be changed or compromised.
+- **Cache-busting on all speed test requests**: All test URLs now include a timestamp parameter to prevent stale cached responses from skewing results.
+- **Removed phantom upload test references**: The original tool descriptions and output text referenced upload speed tests (via Postman Echo) that were never actually implemented. These misleading references have been removed.
+- **Fixed package.json bin name**: Corrected the binary entry from `mcp-server-perplexity-ask` (a copy-paste error from a different project) to `system-resource-monitor`.
+- **New `assess_connection_quality` tool**: A lightweight, fast network assessment that returns a quality rating and actionable recommendation, ideal for adaptive task planning without running a full speed test.
 
 ## License
 
