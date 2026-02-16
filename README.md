@@ -1,6 +1,6 @@
 # System Resource Monitor MCP Server
 
-An MCP server that provides Claude with real-time system monitoring capabilities, including CPU, memory, disk, network, battery, and internet speed metrics using `systeminformation` and multi-source speed tests.
+An MCP server that provides Claude with real-time system monitoring capabilities, including CPU, memory, disk, network, battery, internet speed, and connection quality metrics using `systeminformation` and Cloudflare speed tests.
 
 ![Demo](assets/example-mcp.png)  
 
@@ -32,9 +32,14 @@ An MCP server that provides Claude with real-time system monitoring capabilities
   - **Output**: Text (e.g., `Battery: 85% (charging), 120 min remaining` or `No battery detected`)
 
 - **get_internet_speed**
-  - Measures internet speed using multiple download sources (including a user-uploaded file) and upload tests, returning median speeds in Mbps.
+  - Measures internet download speed by testing against Cloudflare's speed test infrastructure (multiple file sizes), returning the median result in Mbps.
   - **Inputs**: None
-  - **Output**: Text (e.g., `Internet Speed: Download 45.67Mbps, Upload 8.45Mbps`)
+  - **Output**: Text (e.g., `Internet Speed: Download 45.67Mbps`)
+
+- **assess_connection_quality**
+  - Performs a quick, lightweight network assessment returning download speed, latency, a quality rating (excellent/good/moderate/slow/critical), and an actionable recommendation for adapting task execution. Much faster than a full speed test.
+  - **Inputs**: None
+  - **Output**: Text (e.g., `Connection Quality: GOOD\nDownload: 25.30Mbps | Latency: 45ms\nRecommendation: Normal operations. Most tasks can proceed without modification.`)
 
 ## Configuration
 
@@ -43,7 +48,7 @@ An MCP server that provides Claude with real-time system monitoring capabilities
 Clone this repository:
 
 ```bash
-git clone git@github.com:abhinav7895/system-mcp.git
+git clone git@github.com:sceptre12/system-mcp.git
 ```
 
 Navigate to the directory and install dependencies:
@@ -98,13 +103,14 @@ Click the hammer icon to see available tools:
 
 ![Available Integration](assets/tools-mcp.png)
 
-If all six tools (`get_cpu_usage`, `get_memory_usage`, etc.) appear, the integration is active. You can now ask questions like:
-- "What’s my CPU usage?"
+If all seven tools (`get_cpu_usage`, `get_memory_usage`, `get_disk_space`, `get_network_usage`, `get_battery_status`, `get_internet_speed`, `assess_connection_quality`) appear, the integration is active. You can now ask questions like:
+- "What's my CPU usage?"
 - "How fast is my internet?"
+- "Check my connection quality before downloading."
 
 ### Step 5: Advanced Customization
 
-- **Internet Speed Test**: Modify `testUrls` in `index.ts` to use different download sources or adjust `uploadSizeBytes` (default 80KB) for upload tests.
+- **Internet Speed Test**: All speed tests use Cloudflare's speed test infrastructure exclusively. You can adjust the download sizes in the `testUrls` array in `index.ts` (default: 5MB, 10MB, 25MB).
 - **Logging**: Console logs provide detailed test output; disable them in production by removing `console.log` statements.
 
 ### Troubleshooting

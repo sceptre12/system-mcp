@@ -46,6 +46,73 @@ interface InternetSpeed {
   uploadMbps?: number;
 }
 
+interface ConnectionQuality {
+  downloadMbps: number;
+  latencyMs: number;
+  quality: "excellent" | "good" | "moderate" | "slow" | "critical";
+  recommendation: string;
+}
+
+async function assessConnectionQuality(): Promise<ConnectionQuality> {
+  const testUrl = `https://speed.cloudflare.com/__down?bytes=1000000&t=${Date.now()}`; // 1MB for quick check
+
+  try {
+    // Measure latency with a tiny request
+    const latencyStart = performance.now();
+    await fetch(`https://speed.cloudflare.com/__down?bytes=1000&t=${Date.now()}`, {
+      headers: { "Cache-Control": "no-cache" },
+    });
+    const latencyMs = performance.now() - latencyStart;
+
+    // Measure download speed
+    const dlStart = performance.now();
+    const response = await fetch(testUrl, {
+      headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const buffer = await response.arrayBuffer();
+    const dlTime = (performance.now() - dlStart) / 1000;
+    const downloadMbps = parseFloat(
+      ((buffer.byteLength * 8) / dlTime / (1024 * 1024)).toFixed(2)
+    );
+
+    let quality: ConnectionQuality["quality"];
+    let recommendation: string;
+
+    if (downloadMbps >= 50 && latencyMs < 100) {
+      quality = "excellent";
+      recommendation =
+        "Full speed operations. Batch downloads, parallel fetches, and large file transfers are all fine.";
+    } else if (downloadMbps >= 20 && latencyMs < 200) {
+      quality = "good";
+      recommendation =
+        "Normal operations. Most tasks can proceed without modification.";
+    } else if (downloadMbps >= 5 && latencyMs < 500) {
+      quality = "moderate";
+      recommendation =
+        "Consider breaking large operations into smaller batches. Avoid parallel large downloads. Prefer sequential processing.";
+    } else if (downloadMbps >= 1) {
+      quality = "slow";
+      recommendation =
+        "Significantly reduce operation scope. Use smallest possible payloads. Break all tasks into small sequential steps. Defer non-essential network operations.";
+    } else {
+      quality = "critical";
+      recommendation =
+        "Network is severely degraded. Only perform essential, minimal network operations. Prefer local/cached data. Queue heavy operations for later.";
+    }
+
+    return { downloadMbps, latencyMs: parseFloat(latencyMs.toFixed(0)), quality, recommendation };
+  } catch (error) {
+    return {
+      downloadMbps: 0,
+      latencyMs: 9999,
+      quality: "critical",
+      recommendation:
+        "Network appears unreachable. Only perform offline/local operations. Queue all network tasks for retry.",
+    };
+  }
+}
+
 // Helper functions
 
 async function getCpuUsage(): Promise<CpuUsage> {
@@ -148,9 +215,9 @@ async function getInternetSpeed(): Promise<InternetSpeed> {
     console.log("Starting download speed test...");
 
     const testUrls = [
-      `https://8n5cq3g9tjckydmy.public.blob.vercel-storage.com/testfile-0JLrYpTg7Z3ZPi7rzRHckrQPJp8KVp.txt?t=${Date.now()}`, // Vercel 10MB
-      "https://speed.cloudflare.com/__down?bytes=10000000", // Cloudflare 10MB
-      "https://proof.ovh.net/files/10Mb.dat", // OVH 10MB
+      `https://speed.cloudflare.com/__down?bytes=10000000&t=${Date.now()}`, // Cloudflare 10MB
+      `https://speed.cloudflare.com/__down?bytes=5000000&t=${Date.now()}`, // Cloudflare 5MB
+      `https://speed.cloudflare.com/__down?bytes=25000000&t=${Date.now()}`, // Cloudflare 25MB
     ];
 
     let downloadResults: number[] = [];
@@ -258,9 +325,7 @@ Battery: ${
           }`
         : "No battery detected"
     }
-Internet Speed: Download ${speed.downloadMbps}Mbps, Upload ${
-      speed.uploadMbps
-    }Mbps
+Internet Speed: Download ${speed.downloadMbps}Mbps
     `.trim();
     return {
       contents: [
@@ -424,12 +489,12 @@ server.tool(
 // Tool 6: Get internet speed using your uploaded file
 server.tool(
   "get_internet_speed",
-  "Measures and returns the current internet speed by testing download rate using a user-uploaded file and upload rate with a 1MB POST to Postman Echo, both in Mbps. Useful for diagnosing network performance issues.",
+  "Measures and returns the current internet download speed by testing against Cloudflare's speed test infrastructure, returning the median result in Mbps. Useful for diagnosing network performance issues and adapting task strategies to current network conditions.",
   {},
   async () => {
     try {
       const speed = await getInternetSpeed();
-      const text = `Internet Speed: Download ${speed.downloadMbps}Mbps, Upload ${speed.uploadMbps}Mbps`;
+      const text = `Internet Speed: Download ${speed.downloadMbps}Mbps`;
       return { content: [{ type: "text" as const, text }] };
     } catch (error) {
       return {
@@ -437,6 +502,31 @@ server.tool(
           {
             type: "text" as const,
             text: `Error measuring internet speed: ${(error as Error).message}`,
+          },
+        ],
+        isError: true,
+      };
+    }
+  }
+);
+
+
+// Tool 7: Assess connection quality (lightweight, fast check for adaptive task planning)
+server.tool(
+  "assess_connection_quality",
+  "Performs a quick, lightweight network assessment returning download speed, latency, a quality rating (excellent/good/moderate/slow/critical), and a recommendation for how to adapt task execution. Much faster than a full speed test — ideal for checking conditions before starting network-heavy operations.",
+  {},
+  async () => {
+    try {
+      const quality = await assessConnectionQuality();
+      const text = `Connection Quality: ${quality.quality.toUpperCase()}\nDownload: ${quality.downloadMbps}Mbps | Latency: ${quality.latencyMs}ms\nRecommendation: ${quality.recommendation}`;
+      return { content: [{ type: "text" as const, text }] };
+    } catch (error) {
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `Error assessing connection quality: ${(error as Error).message}`,
           },
         ],
         isError: true,
